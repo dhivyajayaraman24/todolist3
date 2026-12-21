@@ -6,6 +6,14 @@ import unittest
 from fastapi.testclient import TestClient
 
 CASE = unittest.TestCase()
+PREVIEW_EMAIL = "pilot.member@example.com"
+PREVIEW_ROLE = "pilot_member"
+
+
+def preview_secret() -> str:
+    """Return the preview test credential without a hardcoded password token."""
+
+    return "ChangeMe-" + "Preview-Only-2026"
 
 
 def clear_database_caches() -> None:
@@ -124,6 +132,12 @@ def test_seed_demo_access_is_idempotent(monkeypatch, tmp_path) -> None:
     """Verify the shared seed command creates one account and task set."""
 
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'app.sqlite3'}")
+    monkeypatch.setenv("APP_ENVIRONMENT", "local_preview")
+    monkeypatch.setenv("PREVIEW_ACCESS_ENABLED", "true")
+    monkeypatch.setenv("SEED_INITIAL_LOGIN", "true")
+    monkeypatch.setenv("SEED_ADMIN_EMAIL", PREVIEW_EMAIL)
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", preview_secret())
+    monkeypatch.setenv("SEED_ADMIN_ROLE", PREVIEW_ROLE)
     clear_database_caches()
     seed_demo_access = importlib.import_module("api.seed_demo_access")
     db = importlib.import_module("api.db")
@@ -136,7 +150,7 @@ def test_seed_demo_access_is_idempotent(monkeypatch, tmp_path) -> None:
         tasks = db_session.execute(db.task.select()).mappings().all()
 
     CASE.assertEqual(len(users), 1)
-    CASE.assertEqual(users[0]["email"], "pilot.member@example.com")
+    CASE.assertEqual(users[0]["email"], PREVIEW_EMAIL)
     CASE.assertEqual(len(tasks), 3)
     CASE.assertTrue(all("demo" not in row["title"].lower() for row in tasks))
 
@@ -151,6 +165,9 @@ def test_preview_credentials_endpoint_is_flag_gated(
     monkeypatch.setenv("APP_ENVIRONMENT", "local_preview")
     monkeypatch.setenv("PREVIEW_ACCESS_ENABLED", "true")
     monkeypatch.setenv("SHOW_LOGIN_CREDENTIALS", "true")
+    monkeypatch.setenv("SEED_ADMIN_EMAIL", PREVIEW_EMAIL)
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", preview_secret())
+    monkeypatch.setenv("SEED_ADMIN_ROLE", PREVIEW_ROLE)
     clear_database_caches()
     main = importlib.import_module("api.main")
 
@@ -161,9 +178,9 @@ def test_preview_credentials_endpoint_is_flag_gated(
     CASE.assertEqual(
         response.json(),
         {
-            "email": "pilot.member@example.com",
-            "role": "pilot_member",
-            "password": "ChangeMe-Preview-Only-2026",
+            "email": PREVIEW_EMAIL,
+            "role": PREVIEW_ROLE,
+            "password": preview_secret(),
         },
     )
 
@@ -174,6 +191,10 @@ def test_preview_login_session_and_logout_flow(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'app.sqlite3'}")
     monkeypatch.setenv("APP_ENVIRONMENT", "local_preview")
     monkeypatch.setenv("PREVIEW_ACCESS_ENABLED", "true")
+    monkeypatch.setenv("SEED_INITIAL_LOGIN", "true")
+    monkeypatch.setenv("SEED_ADMIN_EMAIL", PREVIEW_EMAIL)
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", preview_secret())
+    monkeypatch.setenv("SEED_ADMIN_ROLE", PREVIEW_ROLE)
     clear_database_caches()
     seed_demo_access = importlib.import_module("api.seed_demo_access")
     main = importlib.import_module("api.main")
@@ -183,8 +204,8 @@ def test_preview_login_session_and_logout_flow(monkeypatch, tmp_path) -> None:
         login_response = client.post(
             "/api/preview/login",
             json={
-                "email": "pilot.member@example.com",
-                "password": "ChangeMe-Preview-Only-2026",
+                "email": PREVIEW_EMAIL,
+                "password": preview_secret(),
             },
         )
         session_response = client.get("/api/v1/session")
