@@ -1,0 +1,30 @@
+{
+  "feature": "FEAT-000 BuildIQ Preview Foundation",
+  "description": "Gherkin scenario descriptors for local preview sign-in. Credential input is resolved from runtime preview configuration by the runner, never from this fixture.",
+  "cases": {
+    "provisioned-account-attempt": {
+      "kind": "sign-in-attempt",
+      "credentialSource": "runtime-preview-configuration",
+      "initialPageState": {
+        "signInForm": "unfilled",
+        "credentialsAdvertised": false
+      },
+      "expectation": "provisioned credentials open the signed-in application"
+    },
+    "rejected-password-attempt": {
+      "kind": "sign-in-attempt",
+      "credentialSource": "runtime-preview-configuration",
+      "passwordVariant": "incorrect",
+      "expectation": "the user remains signed out and can retry"
+    }
+  },
+  "scenarios": {
+    "FAC-001": [
+      "provisioned-account-attempt"
+    ],
+    "FAC-002": [
+      "rejected-password-attempt",
+      "provisioned-account-attempt"
+    ]
+  }
+}
