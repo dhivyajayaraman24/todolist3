@@ -15,9 +15,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.db import (
+    Settings,
     app_user,
     get_db_session,
-    get_settings,
     preview_access_is_allowed,
 )
 from api.sessions import (
@@ -73,7 +73,10 @@ def preview_login(
         row["password_hash"],
     )
     if not is_valid_password:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sign-in was not accepted.",
+        )
 
     create_server_session(
         db_session=db_session,
@@ -91,14 +94,17 @@ def preview_login(
     "/login-credentials",
     response_model=PreviewCredentialsResponse,
 )
-def preview_login_credentials() -> PreviewCredentialsResponse:
+def preview_login_credentials(
+    response: Response,
+) -> PreviewCredentialsResponse:
     """Return credentials only when the backend flag enables it."""
 
     require_preview_enabled()
-    settings = get_settings()
+    settings = Settings()
     if not settings.show_login_credentials:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
+    response.headers["Cache-Control"] = "no-store"
     return PreviewCredentialsResponse(
         email=settings.seed_admin_email,
         role=settings.seed_admin_role,

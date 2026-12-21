@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 
 export default function PreviewSignIn({ error, onSignedIn }) {
   const [email, setEmail] = useState('');
@@ -71,3 +72,8 @@ export default function PreviewSignIn({ error, onSignedIn }) {
     </main>
   );
 }
+
+PreviewSignIn.propTypes = {
+  error: PropTypes.string.isRequired,
+  onSignedIn: PropTypes.func.isRequired,
+};

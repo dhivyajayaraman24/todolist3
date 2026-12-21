@@ -44,6 +44,10 @@ input {
   background: #ffffff;
 }
 
+input[type="checkbox"] {
+  min-height: auto;
+}
+
 .app-shell,
 .signed-out-shell {
   width: min(100%, 960px);
@@ -105,6 +109,43 @@ h2 {
   gap: 12px;
 }
 
+.task-form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.task-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.task-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list li {
+  border: 1px solid #d5ddd7;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.task-list label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.task-list .is-complete span {
+  color: #5f665d;
+  text-decoration: line-through;
+}
+
 [role="alert"] {
   margin: 0;
   color: #9c2d24;
@@ -125,5 +166,9 @@ h2 {
   .shell-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .task-entry {
+    grid-template-columns: 1fr;
   }
 }

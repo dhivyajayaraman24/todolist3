@@ -89,10 +89,10 @@ class Settings(BaseSettings):
     oidc_client_id: str | None = None
     oidc_client_secret: str | None = None
     oidc_pilot_group: str | None = None
-    seed_admin_email: str = "pilot.member@example.com"
-    seed_admin_password: str = "ChangeMe-Preview-Only-2026"
-    seed_admin_role: str = "pilot_member"
-    seed_initial_login: bool = True
+    seed_admin_email: str = ""
+    seed_admin_password: str = ""
+    seed_admin_role: str = ""
+    seed_initial_login: bool = False
     seed_admin_force_reset: bool = False
 
     model_config = SettingsConfigDict(
