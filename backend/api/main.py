@@ -6,7 +6,6 @@ import logging
 import secrets
 from pathlib import Path
 from urllib.parse import parse_qs
-from uuid import UUID
 
 from fastapi import (
     Depends,
@@ -17,16 +16,20 @@ from fastapi import (
     Response,
     status,
 )
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+)
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select, update
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from api.db import (
     bootstrap_schema,
     get_db_session,
-    task,
     validate_runtime_configuration,
 )
 from api.identity import router as identity_router
@@ -35,17 +38,17 @@ from api.sessions import (
     AuthenticatedSession,
     clear_session_cookie,
     invalidate_session,
-    require_csrf_session,
     require_session,
-    utc_now,
     verify_csrf_token,
 )
+from api.task_routes import router as task_router
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 app = FastAPI(title="Simple To-Do List API", docs_url=None, redoc_url=None)
 app.include_router(preview_router)
 app.include_router(identity_router)
+app.include_router(task_router)
 
 
 @app.middleware("http")
@@ -53,6 +56,31 @@ async def no_store_for_protected_routes(request, call_next):
     """Prevent session-bearing API responses from being cached."""
 
     response = await call_next(request)
+    if request.url.path.startswith(("/api/v1/", "/api/preview/", "/auth/")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> Response:
+    """Return validation failures without reflecting submitted values."""
+
+    safe_errors = []
+    for error in exc.errors():
+        safe_errors.append(
+            {
+                "loc": error.get("loc", []),
+                "msg": error.get("msg", "Invalid input."),
+                "type": error.get("type", "value_error"),
+            },
+        )
+    response = JSONResponse(
+        content={"detail": safe_errors},
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+    )
     if request.url.path.startswith(("/api/v1/", "/api/preview/", "/auth/")):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -69,58 +97,6 @@ class SessionResponse(BaseModel):
 
     displayName: str | None
     csrfToken: str
-
-
-class TaskResponse(BaseModel):
-    """Owner-scoped task returned to the React client."""
-
-    id: str
-    title: str
-    completed: bool
-
-
-class TaskCreateRequest(BaseModel):
-    """Retry-safe task creation request."""
-
-    id: str = Field(min_length=36, max_length=36)
-    title: str = Field(min_length=1, max_length=255)
-
-    @field_validator("id")
-    @classmethod
-    def validate_task_id(cls, value: str) -> str:
-        """Require UUID-form task identifiers encoded as strings."""
-
-        try:
-            UUID(value)
-        except ValueError as exc:
-            raise ValueError("Task id must be a UUID string.") from exc
-        return value
-
-    @field_validator("title")
-    @classmethod
-    def validate_title(cls, value: str) -> str:
-        """Reject whitespace-only titles and store the trimmed title."""
-
-        title = value.strip()
-        if title == "":
-            raise ValueError("Task title is required.")
-        return title
-
-
-class TaskPatchRequest(BaseModel):
-    """Completion update request."""
-
-    completed: bool
-
-
-def task_response(row) -> TaskResponse:
-    """Convert a database task row into the public task contract."""
-
-    return TaskResponse(
-        id=row["task_id"],
-        title=row["title"],
-        completed=row["completed"],
-    )
 
 
 @app.on_event("startup")
@@ -150,108 +126,6 @@ def get_session(
         displayName=active_session.display_label,
         csrfToken=active_session.csrf_token,
     )
-
-
-@app.get("/api/v1/tasks", response_model=list[TaskResponse])
-def list_tasks(
-    active_session: AuthenticatedSession = Depends(require_session),
-    db_session: Session = Depends(get_db_session),
-) -> list[TaskResponse]:
-    """List tasks owned by the authenticated account."""
-
-    rows = db_session.execute(
-        select(task)
-        .where(
-            task.c.owner_issuer == active_session.owner_issuer,
-            task.c.owner_subject == active_session.owner_subject,
-        )
-        .order_by(task.c.created_at.asc(), task.c.task_id.asc()),
-    ).mappings().all()
-    return [task_response(row) for row in rows]
-
-
-@app.post(
-    "/api/v1/tasks",
-    response_model=TaskResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_task(
-    payload: TaskCreateRequest,
-    active_session: AuthenticatedSession = Depends(require_csrf_session),
-    db_session: Session = Depends(get_db_session),
-) -> TaskResponse:
-    """Create an incomplete task without duplicating retried requests."""
-
-    existing_task = db_session.execute(
-        select(task).where(
-            task.c.owner_issuer == active_session.owner_issuer,
-            task.c.owner_subject == active_session.owner_subject,
-            task.c.task_id == payload.id,
-        ),
-    ).mappings().first()
-    if existing_task is not None:
-        if existing_task["title"] != payload.title:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Task id already exists for a different title.",
-            )
-        return task_response(existing_task)
-
-    now = utc_now()
-    db_session.execute(
-        task.insert().values(
-            task_id=payload.id,
-            owner_issuer=active_session.owner_issuer,
-            owner_subject=active_session.owner_subject,
-            title=payload.title,
-            completed=False,
-            created_at=now,
-            updated_at=now,
-        ),
-    )
-    saved_task = db_session.execute(
-        select(task).where(
-            task.c.owner_issuer == active_session.owner_issuer,
-            task.c.owner_subject == active_session.owner_subject,
-            task.c.task_id == payload.id,
-        ),
-    ).mappings().one()
-    return task_response(saved_task)
-
-
-@app.patch("/api/v1/tasks/{task_id}", response_model=TaskResponse)
-def set_task_completion(
-    task_id: str,
-    payload: TaskPatchRequest,
-    active_session: AuthenticatedSession = Depends(require_csrf_session),
-    db_session: Session = Depends(get_db_session),
-) -> TaskResponse:
-    """Set completion for one owned task."""
-
-    try:
-        UUID(task_id)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task was not found.",
-        ) from exc
-
-    result = db_session.execute(
-        update(task)
-        .where(
-            task.c.owner_issuer == active_session.owner_issuer,
-            task.c.owner_subject == active_session.owner_subject,
-            task.c.task_id == task_id,
-        )
-        .values(completed=payload.completed, updated_at=utc_now())
-        .returning(task),
-    ).mappings().first()
-    if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Task was not found.",
-        )
-    return task_response(result)
 
 
 @app.post("/auth/logout")

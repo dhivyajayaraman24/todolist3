@@ -377,10 +377,13 @@ h2 {
   margin-bottom: 24px;
 }
 
-.task-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+.primary-task-button {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
 }
 
 .task-list {
@@ -419,6 +422,22 @@ h2 {
   font-weight: 700;
 }
 
+.field-error {
+  margin-top: -2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .app-frame[data-theme="dark"] [role="alert"] {
   color: #ffb1a9;
 }
@@ -432,10 +451,6 @@ h2 {
 
   .welcome-shell {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .task-entry {
-    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .workspace-grid {

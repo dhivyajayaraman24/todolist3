@@ -164,9 +164,9 @@ test('adds a task with a UUID fallback when randomUUID is unavailable', async ()
   render(<App />);
 
   await waitFor(() => {
-    expect(screen.getByLabelText('Task title')).toBeInTheDocument();
+    expect(screen.getByLabelText('Task title (required)')).toBeInTheDocument();
   });
-  fireEvent.change(screen.getByLabelText('Task title'), {
+  fireEvent.change(screen.getByLabelText('Task title (required)'), {
     target: { value: 'Prepare the rollout checklist' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
@@ -293,8 +293,8 @@ test('validates a new task title before submitting it', async () => {
 
   render(<App />);
 
-  await screen.findByLabelText('Task title');
-  fireEvent.change(screen.getByLabelText('Task title'), {
+  await screen.findByLabelText('Task title (required)');
+  fireEvent.change(screen.getByLabelText('Task title (required)'), {
     target: { value: '   ' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
@@ -302,6 +302,64 @@ test('validates a new task title before submitting it', async () => {
   expect(await screen.findByRole('alert'))
     .toHaveTextContent('Enter a task title.');
   expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+});
+
+test('reconciles a lost create response without duplicating the task', async () => {
+  /**
+   * feature_id=REQ-005 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-002 acceptance=AC-004 verifies an uncertain create
+   * response is confirmed by re-reading server tasks without retry copies.
+   */
+  const savedTask = {
+    id: '33333333-3333-4333-8333-333333333333',
+    title: 'Confirm deployment notes',
+    completed: false,
+  };
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        displayName: 'Pilot Team Member',
+        csrfToken: 'session-csrf-token',
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    })
+    .mockRejectedValueOnce(new TypeError('connection closed'))
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [savedTask],
+    });
+  const randomUUID = jest
+    .spyOn(globalThis.crypto, 'randomUUID')
+    .mockReturnValue(savedTask.id);
+
+  render(<App />);
+
+  const titleInput = await screen.findByLabelText('Task title (required)');
+  fireEvent.change(titleInput, {
+    target: { value: 'Confirm deployment notes' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add task' }));
+
+  await waitFor(() => {
+    expect(screen.getByText('Confirm deployment notes')).toBeInTheDocument();
+  });
+  expect(screen.getAllByText('Confirm deployment notes')).toHaveLength(1);
+  expect(titleInput).toHaveValue('');
+  expect(screen.getByRole('status')).toHaveTextContent('Task added.');
+  expect(globalThis.fetch).toHaveBeenNthCalledWith(4, '/api/v1/tasks', {
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
+
+  randomUUID.mockRestore();
 });
 
 test('shows a preview sign-in error when credentials are rejected', async () => {
