@@ -2,11 +2,12 @@ import PropTypes from 'prop-types';
 import TaskRow from './TaskRow.jsx';
 
 export default function TaskList({
+  completionStates,
   error,
   loadStatus,
   onRetry,
+  onRetryCompletion,
   onTaskStatusChange,
-  pendingTaskIds,
   tasks,
 }) {
   const incompleteCount = tasks.filter((task) => !task.completed).length;
@@ -51,23 +52,20 @@ export default function TaskList({
 
       {tasks.length > 0 && (
         <ul className="task-list" aria-label="Saved tasks">
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              completionControl={(labelledBy) => (
-                <input
-                  type="checkbox"
-                  checked={task.completed}
-                  disabled={pendingTaskIds.includes(task.id)}
-                  aria-labelledby={labelledBy}
-                  onChange={(event) => {
-                    onTaskStatusChange(task.id, event.target.checked);
-                  }}
-                />
-              )}
-            />
-          ))}
+          {tasks.map((task) => {
+            const completionState = completionStates[task.id] ?? {};
+
+            return (
+              <TaskRow
+                key={task.id}
+                task={task}
+                completionError={completionState.error ?? ''}
+                isCompletionPending={completionState.isSaving === true}
+                onRetryCompletion={onRetryCompletion}
+                onTaskStatusChange={onTaskStatusChange}
+              />
+            );
+          })}
         </ul>
       )}
     </section>
@@ -81,10 +79,15 @@ const taskShape = PropTypes.shape({
 });
 
 TaskList.propTypes = {
+  completionStates: PropTypes.objectOf(PropTypes.shape({
+    desiredCompleted: PropTypes.bool,
+    error: PropTypes.string,
+    isSaving: PropTypes.bool,
+  })).isRequired,
   error: PropTypes.string.isRequired,
   loadStatus: PropTypes.oneOf(['loading', 'ready']).isRequired,
   onRetry: PropTypes.func.isRequired,
+  onRetryCompletion: PropTypes.func.isRequired,
   onTaskStatusChange: PropTypes.func.isRequired,
-  pendingTaskIds: PropTypes.arrayOf(PropTypes.string).isRequired,
   tasks: PropTypes.arrayOf(taskShape).isRequired,
 };

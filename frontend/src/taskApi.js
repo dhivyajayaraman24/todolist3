@@ -90,6 +90,9 @@ export async function createTask({ csrfToken, id, title }) {
 }
 
 export async function updateTaskCompletion({ csrfToken, taskId, completed }) {
+  const failureMessage = (
+    'Couldn’t save the change. The last saved status is shown. Try again.'
+  );
   let response;
   try {
     response = await fetch(`/api/v1/tasks/${taskId}`, {
@@ -102,10 +105,10 @@ export async function updateTaskCompletion({ csrfToken, taskId, completed }) {
       body: JSON.stringify({ completed }),
     });
   } catch {
-    throw new TaskApiError('Task status could not be saved.', {
+    throw new TaskApiError(failureMessage, {
       uncertain: true,
     });
   }
 
-  return parseTaskResponse(response, 'Task status could not be saved.');
+  return parseTaskResponse(response, failureMessage);
 }
