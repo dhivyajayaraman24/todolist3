@@ -24,7 +24,8 @@ input {
 }
 
 button,
-.primary-link-button {
+.primary-link-button,
+.nav-button {
   min-height: 44px;
   border-radius: 8px;
   cursor: pointer;
@@ -115,8 +116,9 @@ a {
 
 .brand-mark,
 .top-actions,
-.task-heading-row,
-.task-list label {
+.panel-heading,
+.task-row,
+.task-row-control {
   display: flex;
   align-items: center;
 }
@@ -142,7 +144,14 @@ a {
   flex-wrap: wrap;
 }
 
-.top-actions span[aria-current="page"] {
+.nav-button {
+  border-color: transparent;
+  padding: 0 0.35rem;
+  color: inherit;
+  background: transparent;
+}
+
+.nav-button[aria-current="page"] {
   font-weight: 700;
 }
 
@@ -185,7 +194,6 @@ a {
 .welcome-copy,
 .checklist-art,
 .panel,
-.account-panel,
 .preview-access .signed-out-shell {
   border: 1px solid #a9bfd5;
   border-radius: 8px;
@@ -196,7 +204,6 @@ a {
 .app-frame[data-theme="dark"] .welcome-copy,
 .app-frame[data-theme="dark"] .checklist-art,
 .app-frame[data-theme="dark"] .panel,
-.app-frame[data-theme="dark"] .account-panel,
 .app-frame[data-theme="dark"] .preview-access .signed-out-shell {
   border-color: #31506f;
   background: rgb(11 28 48 / 86%);
@@ -252,7 +259,7 @@ h2 {
 
 .app-frame[data-theme="dark"] .privacy-lead,
 .app-frame[data-theme="dark"] .pilot-note,
-.app-frame[data-theme="dark"] .account-panel p {
+.app-frame[data-theme="dark"] .signed-in-label {
   color: #d7e6f2;
 }
 
@@ -351,24 +358,50 @@ h2 {
   gap: 12px;
 }
 
+.workspace-stack {
+  display: grid;
+  gap: 24px;
+}
+
+.workspace-intro {
+  max-width: 760px;
+}
+
+.signed-in-label {
+  display: inline-flex;
+  min-height: 44px;
+  margin: 0;
+  align-items: center;
+  border: 1px solid #a9bfd5;
+  border-radius: 8px;
+  padding: 0 0.8rem;
+  color: #30455c;
+  background: rgb(255 255 255 / 68%);
+  overflow-wrap: anywhere;
+}
+
+.app-frame[data-theme="dark"] .signed-in-label {
+  border-color: #31506f;
+  background: rgb(8 24 42 / 62%);
+}
+
 .workspace-grid {
   display: grid;
   gap: 24px;
 }
 
-.account-panel,
 .panel {
   padding: 24px;
 }
 
-.account-panel p:last-child {
-  margin-bottom: 0;
-}
-
-.task-heading-row {
+.panel-heading {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
+}
+
+.panel-heading h2 {
+  margin-bottom: 0;
 }
 
 .task-form {
@@ -388,32 +421,120 @@ h2 {
 
 .task-list {
   display: grid;
-  gap: 10px;
-  margin: 0 0 18px;
+  gap: 12px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.task-list li {
+.task-card {
   border: 1px solid #a9bfd5;
   border-radius: 8px;
-  padding: 12px;
+  padding: 14px;
   background: rgb(255 255 255 / 68%);
 }
 
-.app-frame[data-theme="dark"] .task-list li {
+.app-frame[data-theme="dark"] .task-card {
   border-color: #31506f;
   background: rgb(8 24 42 / 62%);
 }
 
-.task-list label {
+.task-row {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.task-row-control {
+  min-width: 0;
   gap: 10px;
+  flex: 1;
   min-height: 44px;
 }
 
-.task-list .is-complete span {
+.task-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-tag {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #b8c4d0;
+  border-radius: 8px;
+  padding: 0 0.7rem;
+  color: #30455c;
+  background: #f6f9fc;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status-complete {
+  border-color: #8ab99a;
+  color: #1e6d3f;
+  background: #e9f6ee;
+}
+
+.app-frame[data-theme="dark"] .status-tag {
+  border-color: #46698d;
+  color: #d7e6f2;
+  background: #102641;
+}
+
+.app-frame[data-theme="dark"] .status-complete {
+  border-color: #5fa677;
+  color: #aee4bd;
+  background: #123522;
+}
+
+.task-card:has(input:checked) .task-title {
   color: #62758a;
   text-decoration: line-through;
+}
+
+.task-count,
+.state-message,
+.empty-state p {
+  margin-bottom: 0;
+}
+
+.task-count {
+  color: #40566e;
+  font-weight: 700;
+}
+
+.app-frame[data-theme="dark"] .task-count {
+  color: #d7e6f2;
+}
+
+.empty-state {
+  border: 1px dashed #a9bfd5;
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.empty-state h3 {
+  margin: 0 0 0.35rem;
+  font-family:
+    "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  font-size: 1.45rem;
+}
+
+.inline-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  border: 1px solid #d89a92;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.inline-alert p {
+  margin-bottom: 0;
 }
 
 [role="alert"] {
@@ -487,8 +608,14 @@ h2 {
 
   .welcome-copy,
   .checklist-art,
-  .panel,
-  .account-panel {
+  .panel {
     padding: 20px;
+  }
+
+  .task-row,
+  .panel-heading,
+  .inline-alert {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

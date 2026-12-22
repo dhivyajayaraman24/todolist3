@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import AddTaskForm from './AddTaskForm.jsx';
 import PreviewSignIn from './PreviewSignIn.jsx';
+import TaskWorkspace from './TaskWorkspace.jsx';
 import Welcome from './Welcome.jsx';
-import {
-  isSessionLostError,
-  listTasks,
-  updateTaskCompletion,
-} from './taskApi.js';
 
 const LOCAL_PREVIEW_HOSTS = new Set(['', '0.0.0.0', '127.0.0.1', 'localhost']);
 
@@ -37,6 +32,7 @@ function TopBar({
   onToggleTheme,
   onSignOut,
   isSigningOut,
+  onFocusWorkspace,
   signedIn,
 }) {
   return (
@@ -47,7 +43,16 @@ function TopBar({
         <strong>Simple To-Do List</strong>
       </div>
       <nav className="top-actions" aria-label="Primary">
-        {signedIn && <span aria-current="page">My tasks</span>}
+        {signedIn && (
+          <button
+            type="button"
+            className="nav-button"
+            aria-current="page"
+            onClick={onFocusWorkspace}
+          >
+            My tasks
+          </button>
+        )}
         <button
           type="button"
           className="icon-button"
@@ -75,6 +80,7 @@ function TopBar({
 TopBar.propTypes = {
   isDarkTheme: PropTypes.bool.isRequired,
   isSigningOut: PropTypes.bool.isRequired,
+  onFocusWorkspace: PropTypes.func.isRequired,
   onSignOut: PropTypes.func.isRequired,
   onToggleTheme: PropTypes.func.isRequired,
   signedIn: PropTypes.bool.isRequired,
@@ -87,108 +93,19 @@ function SignedInShell({
   session,
   sessionVersion,
 }) {
-  const [tasks, setTasks] = useState([]);
-  const [taskStatus, setTaskStatus] = useState('loading');
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [pendingTaskIds, setPendingTaskIds] = useState([]);
-  const [error, setError] = useState('');
   const headingRef = useRef(null);
   const logoutFormRef = useRef(null);
-  const versionRef = useRef(sessionVersion);
-
-  useEffect(() => {
-    versionRef.current = sessionVersion;
-  }, [sessionVersion]);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, []);
 
-  useEffect(() => {
-    const requestedVersion = sessionVersion;
-    let isCurrent = true;
-
-    listTasks()
-      .then((loadedTasks) => {
-        if (isCurrent && versionRef.current === requestedVersion) {
-          setTasks(loadedTasks);
-          setTaskStatus('ready');
-        }
-      })
-      .catch((caughtError) => {
-        if (isCurrent && versionRef.current === requestedVersion) {
-          setError(caughtError.message);
-          setTaskStatus('ready');
-          if (isSessionLostError(caughtError)) {
-            onSessionLost(caughtError.message);
-          }
-        }
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [onSessionLost, sessionVersion]);
-
-  const upsertTask = (savedTask) => {
-    setTasks((currentTasks) => {
-      const taskExists = currentTasks.some((taskItem) => (
-        taskItem.id === savedTask.id
-      ));
-      if (!taskExists) {
-        return [...currentTasks, savedTask];
-      }
-      return currentTasks.map((taskItem) => {
-        if (taskItem.id !== savedTask.id) {
-          return taskItem;
-        }
-        return savedTask;
-      });
-    });
-    setError('');
-  };
-
-  const handleTaskStatusChange = async (taskId, completed) => {
-    const requestedVersion = versionRef.current;
-    setError('');
-    setPendingTaskIds((currentIds) => [...currentIds, taskId]);
-
-    try {
-      const savedTask = await updateTaskCompletion({
-        csrfToken: session.csrfToken,
-        taskId,
-        completed,
-      });
-      if (versionRef.current === requestedVersion) {
-        setTasks((currentTasks) => currentTasks.map((taskItem) => {
-          if (taskItem.id !== savedTask.id) {
-            return taskItem;
-          }
-
-          return savedTask;
-        }));
-      }
-    } catch (caughtError) {
-      if (versionRef.current === requestedVersion) {
-        setError(caughtError.message);
-        if (isSessionLostError(caughtError)) {
-          onSessionLost(caughtError.message);
-        }
-      }
-    } finally {
-      if (versionRef.current === requestedVersion) {
-        setPendingTaskIds((currentIds) => (
-          currentIds.filter((pendingId) => pendingId !== taskId)
-        ));
-      }
-    }
+  const focusWorkspace = () => {
+    headingRef.current?.focus();
   };
 
   const handleSignOut = () => {
-    setError('');
-    setTasks([]);
-    setPendingTaskIds([]);
-    setTaskStatus('loading');
     setIsSigningOut(true);
     logoutFormRef.current?.requestSubmit();
   };
@@ -198,6 +115,7 @@ function SignedInShell({
       <TopBar
         isDarkTheme={isDarkTheme}
         isSigningOut={isSigningOut}
+        onFocusWorkspace={focusWorkspace}
         onSignOut={handleSignOut}
         onToggleTheme={onToggleTheme}
         signedIn
@@ -215,59 +133,18 @@ function SignedInShell({
         />
       </form>
       <main className="app-shell" id="main-content" aria-labelledby="app-title">
-        <section className="workspace-grid" aria-label="Session ready">
-          <aside className="account-panel">
-            <p className="eyebrow">Signed in</p>
-            <h2>{session.displayName ?? 'Pilot team member'}</h2>
-            <p>Your tasks stay private to this verified company account.</p>
-          </aside>
-          <section className="panel task-panel">
-            <div className="task-heading-row">
-              <div>
-                <p className="eyebrow">Private list</p>
-                <h1 id="app-title" ref={headingRef} tabIndex="-1">
-                  My tasks
-                </h1>
-              </div>
-            </div>
-            <AddTaskForm
-              csrfToken={session.csrfToken}
-              onSessionLost={onSessionLost}
-              onTaskConfirmed={upsertTask}
-              onTasksReconciled={setTasks}
-            />
-            {taskStatus === 'loading' && <p role="status">Loading tasks...</p>}
-            {taskStatus === 'ready' && tasks.length === 0 && (
-              <p>No tasks yet.</p>
-            )}
-            {tasks.length > 0 && (
-              <ul className="task-list" aria-label="Saved tasks">
-                {tasks.map((taskItem) => (
-                  <li
-                    className={taskItem.completed ? 'is-complete' : ''}
-                    key={taskItem.id}
-                  >
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={taskItem.completed}
-                        disabled={pendingTaskIds.includes(taskItem.id)}
-                        onChange={(event) => {
-                          handleTaskStatusChange(
-                            taskItem.id,
-                            event.target.checked,
-                          );
-                        }}
-                      />
-                      <span>{taskItem.title}</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {error !== '' && <p role="alert">{error}</p>}
-          </section>
-        </section>
+        {isSigningOut ? (
+          <p role="status">Signing out...</p>
+        ) : (
+          <TaskWorkspace
+            key={sessionVersion}
+            csrfToken={session.csrfToken}
+            headingRef={headingRef}
+            onSessionLost={onSessionLost}
+            sessionVersion={sessionVersion}
+            signedInLabel={session.displayName}
+          />
+        )}
       </main>
     </div>
   );
@@ -436,6 +313,7 @@ export default function App() {
       <TopBar
         isDarkTheme={isDarkTheme}
         isSigningOut={false}
+        onFocusWorkspace={() => {}}
         onSignOut={() => {}}
         onToggleTheme={toggleTheme}
         signedIn={false}
