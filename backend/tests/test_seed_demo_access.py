@@ -13,7 +13,7 @@ PREVIEW_ROLE = "pilot_member"
 
 
 def preview_secret() -> str:
-    """Return the preview test credential without a hardcoded password token."""
+    """Return the preview test credential without a hardcoded password."""
 
     return "ChangeMe-" + "Preview-Only-2026"
 

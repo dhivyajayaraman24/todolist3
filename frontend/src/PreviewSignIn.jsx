@@ -35,13 +35,13 @@ export default function PreviewSignIn({ error, onSignedIn }) {
   };
 
   return (
-    <main className="signed-out-shell" aria-labelledby="signed-out-title">
+    <section className="signed-out-shell" aria-labelledby="signed-out-title">
       <section className="intro">
         <p className="eyebrow">Company access required</p>
         <h1 id="signed-out-title">Simple To-Do List</h1>
         <p>Sign in to open your private task list.</p>
       </section>
-      <form className="panel sign-in-form" onSubmit={handleSubmit}>
+      <form className="sign-in-form" onSubmit={handleSubmit}>
         <label htmlFor="email">Email</label>
         <input
           id="email"
@@ -69,7 +69,7 @@ export default function PreviewSignIn({ error, onSignedIn }) {
           <p role="alert">{formError || error}</p>
         )}
       </form>
-    </main>
+    </section>
   );
 }
 

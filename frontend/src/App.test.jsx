@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import App from './App.jsx';
+import App, { localPreviewAccessEnabled } from './App.jsx';
 
 const originalFetch = globalThis.fetch;
 
@@ -14,9 +14,9 @@ afterEach(() => {
 
 test('renders the signed-out shell when no server session exists', async () => {
   /**
-   * feature_id=FEAT-001 run_id=df690e325dc7497e9f0c97bcd3bcab39
+   * feature_id=FEAT-001 run_id=9572a8135e1e4908bf58f0c492d96355
    * task_id=TASK-001 acceptance=AC-001 verifies the React preview origin
-   * serves a signed-out shell when /api/v1/session returns 401.
+   * serves a retryable SSO welcome when /api/v1/session returns 401.
    */
   globalThis.fetch = jest.fn().mockResolvedValue({
     ok: false,
@@ -26,34 +26,27 @@ test('renders the signed-out shell when no server session exists', async () => {
   render(<App />);
 
   await waitFor(() => {
-    expect(screen.getByRole('heading', { name: 'Simple To-Do List' }))
+    expect(screen.getByRole('heading', { name: 'One place for your tasks.' }))
       .toBeInTheDocument();
   });
-  expect(screen.getByText('Sign in to open your private task list.'))
+  expect(screen.getByRole('button', { name: 'Sign in with company SSO' }))
+    .toHaveAttribute('href', '/auth/login');
+  expect(screen.getByText('Locked to the approved pilot group.'))
     .toBeInTheDocument();
+});
+
+test('limits preview sign-in to local preview hosts', () => {
+  /**
+   * feature_id=FEAT-001 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-001 acceptance=AC-001 verifies hosted sign-in keeps the
+   * welcome view on the company SSO path instead of preview credentials.
+   */
+  expect(localPreviewAccessEnabled('localhost')).toBe(true);
+  expect(localPreviewAccessEnabled('app.localhost')).toBe(true);
+  expect(localPreviewAccessEnabled('pilot.example.test')).toBe(false);
 });
 
 test('renders the signed-in shell when the server session exists', async () => {
-  globalThis.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: async () => ({
-      displayName: 'Pilot Team Member',
-      csrfToken: 'session-csrf-token',
-    }),
-  });
-
-  render(<App />);
-
-  await waitFor(() => {
-    expect(screen.getByRole('heading', { name: 'Pilot Team Member' }))
-      .toBeInTheDocument();
-  });
-  expect(screen.getByRole('button', { name: 'Sign out' }))
-    .toBeInTheDocument();
-});
-
-test('returns to the signed-out shell after sign-out succeeds', async () => {
   globalThis.fetch = jest
     .fn()
     .mockResolvedValueOnce({
@@ -68,10 +61,47 @@ test('returns to the signed-out shell after sign-out succeeds', async () => {
       ok: true,
       status: 200,
       json: async () => [],
+    });
+
+  render(<App />);
+
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'My tasks' }))
+      .toBeInTheDocument();
+  });
+  expect(screen.getByRole('button', { name: 'Sign out' }))
+    .toBeInTheDocument();
+});
+
+test('submits sign-out through a same-origin form post', async () => {
+  /**
+   * feature_id=FEAT-001 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-001 acceptance=AC-002 verifies sign out posts to
+   * relative /auth/logout and clears protected task UI state.
+   */
+  const requestSubmit = jest
+    .spyOn(HTMLFormElement.prototype, 'requestSubmit')
+    .mockImplementation(() => {});
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        displayName: 'Pilot Team Member',
+        csrfToken: 'session-csrf-token',
+      }),
     })
     .mockResolvedValueOnce({
       ok: true,
-      status: 204,
+      status: 200,
+      json: async () => [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          title: 'Reconcile pilot feedback',
+          completed: false,
+        },
+      ],
     });
 
   render(<App />);
@@ -82,17 +112,17 @@ test('returns to the signed-out shell after sign-out succeeds', async () => {
   });
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
-  await waitFor(() => {
-    expect(screen.getByText('Sign in to open your private task list.'))
-      .toBeInTheDocument();
-  });
-  expect(globalThis.fetch).toHaveBeenLastCalledWith('/auth/logout', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'X-CSRF-Token': 'session-csrf-token',
-    },
-  });
+  expect(requestSubmit).toHaveBeenCalledTimes(1);
+  expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  expect(globalThis.fetch).not.toHaveBeenCalledWith(
+    '/auth/logout',
+    expect.anything(),
+  );
+  expect(document.querySelector('form[action="/auth/logout"]'))
+    .toHaveAttribute('method', 'post');
+  expect(screen.getByDisplayValue('session-csrf-token'))
+    .toHaveAttribute('name', 'csrfToken');
+  expect(screen.queryByText('Reconcile pilot feedback')).not.toBeInTheDocument();
 });
 
 test('adds a task with a UUID fallback when randomUUID is unavailable', async () => {
@@ -220,7 +250,7 @@ test('updates a loaded task status with the session CSRF token', async () => {
   );
 });
 
-test('shows retryable task and sign-out errors inside the signed-in shell', async () => {
+test('shows retryable task errors inside the signed-in shell', async () => {
   globalThis.fetch = jest
     .fn()
     .mockResolvedValueOnce({
@@ -234,10 +264,6 @@ test('shows retryable task and sign-out errors inside the signed-in shell', asyn
     .mockResolvedValueOnce({
       ok: false,
       status: 503,
-    })
-    .mockResolvedValueOnce({
-      ok: false,
-      status: 500,
     });
 
   render(<App />);
@@ -245,11 +271,6 @@ test('shows retryable task and sign-out errors inside the signed-in shell', asyn
   await waitFor(() => {
     expect(screen.getByRole('alert'))
       .toHaveTextContent('Tasks could not be loaded.');
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
-
-  await waitFor(() => {
-    expect(screen.getByRole('alert')).toHaveTextContent('Sign-out failed.');
   });
 });
 

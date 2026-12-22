@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import logging
+import secrets
 from pathlib import Path
+from urllib.parse import parse_qs
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
@@ -18,6 +29,7 @@ from api.db import (
     task,
     validate_runtime_configuration,
 )
+from api.identity import router as identity_router
 from api.preview_access import router as preview_router
 from api.sessions import (
     AuthenticatedSession,
@@ -26,12 +38,14 @@ from api.sessions import (
     require_csrf_session,
     require_session,
     utc_now,
+    verify_csrf_token,
 )
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 app = FastAPI(title="Simple To-Do List API", docs_url=None, redoc_url=None)
 app.include_router(preview_router)
+app.include_router(identity_router)
 
 
 @app.middleware("http")
@@ -240,18 +254,39 @@ def set_task_completion(
     return task_response(result)
 
 
-@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(
-    response: Response,
-    active_session: AuthenticatedSession = Depends(require_csrf_session),
+@app.post("/auth/logout")
+async def logout(
+    request: Request,
+    x_csrf_token: str | None = Header(default=None),
+    active_session: AuthenticatedSession = Depends(require_session),
     db_session: Session = Depends(get_db_session),
 ) -> Response:
-    """Invalidate the current server-side session and clear the cookie."""
+    """Invalidate the session after CSRF and redirect to welcome."""
 
+    submitted_token = x_csrf_token
+    if submitted_token is None:
+        form_values = parse_qs((await request.body()).decode("utf-8"))
+        submitted_token = form_values.get("csrfToken", [None])[0]
+
+    verify_csrf_token(active_session, submitted_token)
+    response = RedirectResponse(
+        url="/?signedOut=1",
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
     response.headers["Cache-Control"] = "no-store"
     invalidate_session(db_session, active_session.handle_hash)
     clear_session_cookie(response)
-    response.status_code = status.HTTP_204_NO_CONTENT
+    request_id = request.headers.get("X-Request-ID") or secrets.token_urlsafe(
+        12,
+    )
+    logging.getLogger("api.identity").info(
+        "identity_outcome",
+        extra={
+            "request_id": request_id[:96],
+            "outcome": "signed_out",
+            "reason": "user_requested",
+        },
+    )
     return response
 
 
