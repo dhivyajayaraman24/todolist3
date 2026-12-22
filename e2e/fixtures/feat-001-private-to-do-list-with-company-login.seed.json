@@ -1,0 +1,268 @@
+{
+  "feature": "FEAT-001 Private To-Do List With Company Login",
+  "description": "Deterministic functional scenario data for private task lists with company sign-in. This fixture contains no passwords, tokens, secrets, callback details, or initial login bootstrap values.",
+  "accounts": {
+    "pilot-populated": {
+      "kind": "synthetic-company-account",
+      "displayName": "Maya Chen",
+      "verifiedIssuer": "company-sso",
+      "verifiedSubject": "employee-maya-chen",
+      "pilotEligible": true,
+      "tasks": [
+        {
+          "id": "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+          "title": "Review hiring panel notes",
+          "completed": false
+        },
+        {
+          "id": "97f39b17-8a42-4c94-9246-229597649b43",
+          "title": "Send vendor renewal decision",
+          "completed": true
+        },
+        {
+          "id": "e7c25e3c-2745-4d1a-8cfe-89db79087106",
+          "title": "Draft finance questions for roadmap review",
+          "completed": false
+        }
+      ]
+    },
+    "pilot-empty": {
+      "kind": "synthetic-company-account",
+      "displayName": "Jordan Patel",
+      "verifiedIssuer": "company-sso",
+      "verifiedSubject": "employee-jordan-patel",
+      "pilotEligible": true,
+      "tasks": []
+    },
+    "nonpilot": {
+      "kind": "synthetic-company-account",
+      "displayName": "Riley Morgan",
+      "verifiedIssuer": "company-sso",
+      "verifiedSubject": "employee-riley-morgan",
+      "pilotEligible": false,
+      "tasks": []
+    }
+  },
+  "devices": {
+    "primary-supported-session": {
+      "browserProject": "chromium",
+      "description": "Desktop Chrome session from the supported Playwright matrix"
+    },
+    "secondary-supported-session": {
+      "browserProject": "chromium",
+      "description": "Separate Desktop Chrome browser context from the supported Playwright matrix"
+    }
+  },
+  "inputs": {
+    "valid-task-title": {
+      "kind": "task-title",
+      "title": "Prepare agenda for operations review"
+    },
+    "empty-task-title": {
+      "kind": "task-title",
+      "title": ""
+    },
+    "whitespace-task-title": {
+      "kind": "task-title",
+      "title": "   "
+    }
+  },
+  "failureCases": {
+    "company-sign-in-cancelled": {
+      "kind": "controlled-test-provider-outcome",
+      "outcome": "cancelled",
+      "expectedFeedback": "sign-in was canceled"
+    },
+    "company-sign-in-provider-failure": {
+      "kind": "controlled-test-provider-outcome",
+      "outcome": "provider-failure",
+      "expectedFeedback": "sign-in could not be completed"
+    },
+    "task-create-save-failure": {
+      "kind": "controlled-api-outcome",
+      "operation": "create-task",
+      "expectedFeedback": "task could not be saved"
+    },
+    "completion-save-failure": {
+      "kind": "controlled-api-outcome",
+      "operation": "update-task-completion",
+      "expectedFeedback": "completion change could not be saved"
+    }
+  },
+  "expectedTaskRecords": {
+    "new-valid-task": {
+      "id": "01b0a46d-25a6-4c69-8d74-7bbdb5ce3d16",
+      "title": "Prepare agenda for operations review",
+      "completed": false
+    }
+  },
+  "cases": {
+    "fac-001-authorized-pilot-sign-in": {
+      "accountId": "pilot-populated",
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedView": "My tasks",
+      "expectedAccess": "authorized"
+    },
+    "fac-001-nonpilot-denied": {
+      "accountId": "nonpilot",
+      "startingTasks": [],
+      "expectedView": "welcome",
+      "expectedAccess": "denied-with-retry"
+    },
+    "fac-002-cancelled-sign-in": {
+      "failureCaseId": "company-sign-in-cancelled",
+      "expectedView": "welcome",
+      "expectedAccess": "retryable"
+    },
+    "fac-002-provider-failure": {
+      "failureCaseId": "company-sign-in-provider-failure",
+      "expectedView": "welcome",
+      "expectedAccess": "retryable"
+    },
+    "fac-003-sign-out-reopen": {
+      "accountId": "pilot-populated",
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedAfterSignOut": "welcome",
+      "expectedUnauthenticatedReopen": "protected",
+      "expectedAfterSecondSignIn": "My tasks"
+    },
+    "fac-004-valid-title": {
+      "accountId": "pilot-populated",
+      "inputId": "valid-task-title",
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedNewTaskId": "new-valid-task",
+      "expectedAddedCount": 1
+    },
+    "fac-004-invalid-titles": {
+      "accountId": "pilot-populated",
+      "inputIds": [
+        "empty-task-title",
+        "whitespace-task-title"
+      ],
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedFeedback": "Enter a task title.",
+      "expectedAddedCount": 0
+    },
+    "fac-005-failed-create-retry": {
+      "accountId": "pilot-populated",
+      "inputId": "valid-task-title",
+      "failureCaseId": "task-create-save-failure",
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedRetainedDraft": "valid-task-title",
+      "expectedConfirmedListAfterFailure": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedNewTaskIdAfterRetry": "new-valid-task"
+    },
+    "fac-006-empty-list": {
+      "accountId": "pilot-empty",
+      "startingTasks": [],
+      "expectedEmptyState": "No tasks yet"
+    },
+    "fac-006-mixed-list": {
+      "accountId": "pilot-populated",
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedListName": "Saved tasks",
+      "expectedStatusLabels": [
+        "complete",
+        "incomplete"
+      ]
+    },
+    "fac-007-cross-device-read": {
+      "accountId": "pilot-populated",
+      "deviceIds": [
+        "primary-supported-session",
+        "secondary-supported-session"
+      ],
+      "startingTasks": [
+        "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+        "97f39b17-8a42-4c94-9246-229597649b43",
+        "e7c25e3c-2745-4d1a-8cfe-89db79087106"
+      ],
+      "expectedSameAccountVisibility": true
+    },
+    "fac-008-mark-complete-persists": {
+      "accountId": "pilot-populated",
+      "taskId": "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+      "startingCompleted": false,
+      "requestedCompleted": true,
+      "expectedAfterNewSignIn": true
+    },
+    "fac-008-mark-incomplete-persists": {
+      "accountId": "pilot-populated",
+      "taskId": "97f39b17-8a42-4c94-9246-229597649b43",
+      "startingCompleted": true,
+      "requestedCompleted": false,
+      "expectedAfterNewSignIn": false
+    },
+    "fac-009-failed-completion-retry": {
+      "accountId": "pilot-populated",
+      "taskId": "2c83b8b1-5e97-4f2e-8f52-0d5df3de2ad1",
+      "failureCaseId": "completion-save-failure",
+      "startingCompleted": false,
+      "requestedCompleted": true,
+      "expectedStatusAfterFailure": false,
+      "expectedStatusAfterRetry": true
+    }
+  },
+  "scenarios": {
+    "FAC-001": [
+      "fac-001-authorized-pilot-sign-in",
+      "fac-001-nonpilot-denied"
+    ],
+    "FAC-002": [
+      "fac-002-cancelled-sign-in",
+      "fac-002-provider-failure"
+    ],
+    "FAC-003": [
+      "fac-003-sign-out-reopen"
+    ],
+    "FAC-004": [
+      "fac-004-valid-title",
+      "fac-004-invalid-titles"
+    ],
+    "FAC-005": [
+      "fac-005-failed-create-retry"
+    ],
+    "FAC-006": [
+      "fac-006-empty-list",
+      "fac-006-mixed-list"
+    ],
+    "FAC-007": [
+      "fac-007-cross-device-read"
+    ],
+    "FAC-008": [
+      "fac-008-mark-complete-persists",
+      "fac-008-mark-incomplete-persists"
+    ],
+    "FAC-009": [
+      "fac-009-failed-completion-retry"
+    ]
+  }
+}
