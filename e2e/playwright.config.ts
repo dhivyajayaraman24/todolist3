@@ -11,6 +11,7 @@ const backendCommand = [
   '../e2e/.tmp/backend-venv/bin/python -m pip install -r requirements.txt',
   'rm -f ../e2e/.tmp/playwright-preview.sqlite3',
   '../e2e/.tmp/backend-venv/bin/python -m api.seed_demo_access',
+  '../e2e/.tmp/backend-venv/bin/python ../e2e/support/seed_feat_001.py',
   '../e2e/.tmp/backend-venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000',
 ].join(' && ');
 const frontendCommand = [

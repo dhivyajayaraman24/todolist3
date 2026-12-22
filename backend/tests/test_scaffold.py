@@ -11,7 +11,7 @@ PREVIEW_ROLE = "pilot_member"
 
 
 def preview_secret() -> str:
-    """Return the preview test credential without a hardcoded password token."""
+    """Return the preview test credential without a hardcoded password."""
 
     return "ChangeMe-" + "Preview-Only-2026"
 
@@ -213,6 +213,7 @@ def test_preview_login_session_and_logout_flow(monkeypatch, tmp_path) -> None:
         logout_response = client.post(
             "/auth/logout",
             headers={"X-CSRF-Token": csrf_token},
+            follow_redirects=False,
         )
         final_session_response = client.get("/api/v1/session")
 
@@ -224,5 +225,6 @@ def test_preview_login_session_and_logout_flow(monkeypatch, tmp_path) -> None:
         session_response.json()["displayName"],
         "Pilot Team Member",
     )
-    CASE.assertEqual(logout_response.status_code, 204)
+    CASE.assertEqual(logout_response.status_code, 303)
+    CASE.assertEqual(logout_response.headers["location"], "/?signedOut=1")
     CASE.assertEqual(final_session_response.status_code, 401)

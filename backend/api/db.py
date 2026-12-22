@@ -64,6 +64,18 @@ app_session = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
 )
 
+oidc_auth_state = Table(
+    "oidc_auth_state",
+    metadata,
+    Column("state_hash", String(64), primary_key=True),
+    Column("nonce_hash", String(64), nullable=False),
+    Column("code_verifier_hash", String(64), nullable=False),
+    Column("redirect_uri", String(512), nullable=False),
+    Column("expires_at", DateTime(timezone=True), nullable=False),
+    Column("consumed_at", DateTime(timezone=True), nullable=True),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
 task = Table(
     "task",
     metadata,
@@ -89,6 +101,10 @@ class Settings(BaseSettings):
     oidc_client_id: str | None = None
     oidc_client_secret: str | None = None
     oidc_pilot_group: str | None = None
+    oidc_group_claim: str = "groups"
+    oidc_display_claim: str = "name"
+    oidc_scope: str = "openid profile"
+    oidc_request_timeout_seconds: float = 5.0
     seed_admin_email: str = ""
     seed_admin_password: str = ""
     seed_admin_role: str = ""
@@ -122,6 +138,15 @@ def get_database_url(settings: Settings | None = None) -> str:
 
 def _normalize_database_url(database_url: str) -> str:
     """Use the installed PostgreSQL driver for hosted database URLs."""
+
+    if database_url.startswith("sqlite:///"):
+        sqlite_path = database_url.removeprefix("sqlite:///")
+        if sqlite_path and sqlite_path != ":memory:":
+            Path(sqlite_path).expanduser().parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+        return database_url
 
     if database_url.startswith("postgresql://"):
         return database_url.replace(
