@@ -191,9 +191,9 @@ test('adds a task with a UUID fallback when randomUUID is unavailable', async ()
 
 test('updates a loaded task status with the session CSRF token', async () => {
   /**
-   * feature_id=FEAT-001 run_id=df690e325dc7497e9f0c97bcd3bcab39
-   * task_id=TASK-002 acceptance=AC-006 verifies signed-in users can change
-   * seeded task statuses through the same owner-bound task workflow.
+   * feature_id=REQ-004 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-004 acceptance=AC-007 verifies the desired boolean is sent
+   * to PATCH and the row/counts update only from the returned saved state.
    */
   globalThis.fetch = jest
     .fn()
@@ -228,14 +228,18 @@ test('updates a loaded task status with the session CSRF token', async () => {
 
   render(<App />);
 
-  const taskCheckbox = await screen.findByRole('checkbox', {
-    name: 'Review the agenda for the team sync',
+  const taskToggle = await screen.findByRole('button', {
+    name: 'Toggle completion for Review the agenda for the team sync',
   });
-  fireEvent.click(taskCheckbox);
+  fireEvent.click(taskToggle);
+
+  expect(taskToggle).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText('1 incomplete · 0 complete')).toBeInTheDocument();
 
   await waitFor(() => {
-    expect(taskCheckbox).toBeChecked();
+    expect(taskToggle).toHaveAttribute('aria-pressed', 'true');
   });
+  expect(screen.getByText('0 incomplete · 1 complete')).toBeInTheDocument();
   expect(globalThis.fetch).toHaveBeenLastCalledWith(
     '/api/v1/tasks/22222222-2222-4222-8222-222222222222',
     {
@@ -248,6 +252,142 @@ test('updates a loaded task status with the session CSRF token', async () => {
       body: JSON.stringify({ completed: true }),
     },
   );
+});
+
+test('keeps confirmed completion visible and retries the same value', async () => {
+  /**
+   * feature_id=REQ-005 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-004 acceptance=AC-008 verifies a failed completion save
+   * leaves the last saved status visible and retries the requested boolean.
+   */
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        displayName: 'Pilot Team Member',
+        csrfToken: 'session-csrf-token',
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          title: 'Send the pilot update',
+          completed: false,
+        },
+      ],
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Send the pilot update',
+        completed: true,
+      }),
+    });
+
+  render(<App />);
+
+  const taskToggle = await screen.findByRole('button', {
+    name: 'Toggle completion for Send the pilot update',
+  });
+  fireEvent.click(taskToggle);
+
+  await waitFor(() => {
+    expect(screen.getByRole('alert'))
+      .toHaveTextContent(
+        'Couldn’t save the change. The last saved status is shown. Try again.',
+      );
+  });
+  expect(taskToggle).toHaveAttribute('aria-pressed', 'false');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await waitFor(() => {
+    expect(taskToggle).toHaveAttribute('aria-pressed', 'true');
+  });
+  expect(globalThis.fetch).toHaveBeenNthCalledWith(
+    3,
+    '/api/v1/tasks/44444444-4444-4444-8444-444444444444',
+    expect.objectContaining({
+      body: JSON.stringify({ completed: true }),
+      method: 'PATCH',
+    }),
+  );
+  expect(globalThis.fetch).toHaveBeenNthCalledWith(
+    4,
+    '/api/v1/tasks/44444444-4444-4444-8444-444444444444',
+    expect.objectContaining({
+      body: JSON.stringify({ completed: true }),
+      method: 'PATCH',
+    }),
+  );
+});
+
+test('reconciles a lost completion response before offering retry', async () => {
+  /**
+   * feature_id=REQ-005 run_id=9572a8135e1e4908bf58f0c492d96355
+   * task_id=TASK-004 acceptance=AC-008 verifies a lost PATCH response is
+   * reconciled by read-back and does not replay as an accidental toggle.
+   */
+  globalThis.fetch = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        displayName: 'Pilot Team Member',
+        csrfToken: 'session-csrf-token',
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          title: 'Archive finished pilot notes',
+          completed: false,
+        },
+      ],
+    })
+    .mockRejectedValueOnce(new TypeError('connection closed'))
+    .mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => [
+        {
+          id: '55555555-5555-4555-8555-555555555555',
+          title: 'Archive finished pilot notes',
+          completed: true,
+        },
+      ],
+    });
+
+  render(<App />);
+
+  const taskToggle = await screen.findByRole('button', {
+    name: 'Toggle completion for Archive finished pilot notes',
+  });
+  fireEvent.click(taskToggle);
+
+  await waitFor(() => {
+    expect(taskToggle).toHaveAttribute('aria-pressed', 'true');
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(globalThis.fetch).toHaveBeenNthCalledWith(4, '/api/v1/tasks', {
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
 });
 
 test('shows retryable task errors inside the signed-in shell', async () => {

@@ -147,16 +147,22 @@ def set_owner_task_completion(
 ) -> TaskRecord | None:
     """Set completion for one owned task."""
 
-    result = db_session.execute(
-        update(task)
-        .where(
-            task.c.owner_issuer == owner.owner_issuer,
-            task.c.owner_subject == owner.owner_subject,
-            task.c.task_id == task_id,
-        )
-        .values(completed=completed, updated_at=utc_now())
-        .returning(task),
-    ).mappings().first()
-    if result is None:
-        return None
+    try:
+        result = db_session.execute(
+            update(task)
+            .where(
+                task.c.owner_issuer == owner.owner_issuer,
+                task.c.owner_subject == owner.owner_subject,
+                task.c.task_id == task_id,
+            )
+            .values(completed=completed, updated_at=utc_now())
+            .returning(task),
+        ).mappings().first()
+        if result is None:
+            return None
+        db_session.commit()
+    except SQLAlchemyError:
+        db_session.rollback()
+        raise
+
     return task_record_from_row(result)
