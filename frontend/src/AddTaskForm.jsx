@@ -4,16 +4,15 @@ import {
   createTask,
   createTaskId,
   isSessionLostError,
-  listTasks,
 } from './taskApi.js';
 
 const RETRY_MESSAGE = 'Couldn’t save the task. Your title is still here. Try again.';
 
 export default function AddTaskForm({
   csrfToken,
+  onReloadTasks,
   onSessionLost,
   onTaskConfirmed,
-  onTasksReconciled,
 }) {
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
@@ -74,12 +73,12 @@ export default function AddTaskForm({
 
       if (errorResponse.uncertain) {
         try {
-          const serverTasks = await listTasks();
+          const { tasks: serverTasks } = await onReloadTasks();
           const matchedTask = serverTasks.find((taskItem) => (
             taskItem.id === draft.id && taskItem.title === normalizedTitle
           ));
           if (matchedTask) {
-            onTasksReconciled(serverTasks);
+            onTaskConfirmed(matchedTask);
             draftRef.current = { id: '', normalizedTitle: '' };
             setTitle('');
             setAnnouncement('Task added.');
@@ -149,7 +148,7 @@ export default function AddTaskForm({
 
 AddTaskForm.propTypes = {
   csrfToken: PropTypes.string.isRequired,
+  onReloadTasks: PropTypes.func.isRequired,
   onSessionLost: PropTypes.func.isRequired,
   onTaskConfirmed: PropTypes.func.isRequired,
-  onTasksReconciled: PropTypes.func.isRequired,
 };
