@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import AddTaskForm from './AddTaskForm.jsx';
 import PreviewSignIn from './PreviewSignIn.jsx';
 import Welcome from './Welcome.jsx';
+import {
+  isSessionLostError,
+  listTasks,
+  updateTaskCompletion,
+} from './taskApi.js';
 
 const LOCAL_PREVIEW_HOSTS = new Set(['', '0.0.0.0', '127.0.0.1', 'localhost']);
 
@@ -24,44 +30,6 @@ async function loadSession() {
   }
 
   return response.json();
-}
-
-async function loadTasks() {
-  const response = await fetch('/api/v1/tasks', {
-    cache: 'no-store',
-    credentials: 'same-origin',
-  });
-
-  if (response.status === 401) {
-    throw new Error('Your session ended. Sign in again to continue.');
-  }
-
-  if (!response.ok) {
-    throw new Error('Tasks could not be loaded.');
-  }
-
-  return response.json();
-}
-
-function createTaskId() {
-  if (globalThis.crypto?.randomUUID) {
-    return globalThis.crypto.randomUUID();
-  }
-
-  const bytes = Array.from({ length: 16 }, () => (
-    Math.floor(Math.random() * 256)
-  ));
-  bytes[6] = (bytes[6] % 16) + 64;
-  bytes[8] = (bytes[8] % 64) + 128;
-  const hex = bytes.map((byte) => byte.toString(16).padStart(2, '0'));
-
-  return [
-    hex.slice(0, 4).join(''),
-    hex.slice(4, 6).join(''),
-    hex.slice(6, 8).join(''),
-    hex.slice(8, 10).join(''),
-    hex.slice(10, 16).join(''),
-  ].join('-');
 }
 
 function TopBar({
@@ -121,9 +89,7 @@ function SignedInShell({
 }) {
   const [tasks, setTasks] = useState([]);
   const [taskStatus, setTaskStatus] = useState('loading');
-  const [newTitle, setNewTitle] = useState('');
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [isAddingTask, setIsAddingTask] = useState(false);
   const [pendingTaskIds, setPendingTaskIds] = useState([]);
   const [error, setError] = useState('');
   const headingRef = useRef(null);
@@ -142,7 +108,7 @@ function SignedInShell({
     const requestedVersion = sessionVersion;
     let isCurrent = true;
 
-    loadTasks()
+    listTasks()
       .then((loadedTasks) => {
         if (isCurrent && versionRef.current === requestedVersion) {
           setTasks(loadedTasks);
@@ -153,7 +119,7 @@ function SignedInShell({
         if (isCurrent && versionRef.current === requestedVersion) {
           setError(caughtError.message);
           setTaskStatus('ready');
-          if (caughtError.message.startsWith('Your session ended')) {
+          if (isSessionLostError(caughtError)) {
             onSessionLost(caughtError.message);
           }
         }
@@ -164,58 +130,22 @@ function SignedInShell({
     };
   }, [onSessionLost, sessionVersion]);
 
-  const handleAddTask = async (event) => {
-    event.preventDefault();
-    const title = newTitle.trim();
-    const requestedVersion = versionRef.current;
-
-    if (title === '') {
-      setError('Enter a task title.');
-      return;
-    }
-
-    setError('');
-    setIsAddingTask(true);
-
-    try {
-      const response = await fetch('/api/v1/tasks', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': session.csrfToken,
-        },
-        body: JSON.stringify({
-          id: createTaskId(),
-          title,
-        }),
-      });
-
-      if (response.status === 401) {
-        throw new Error('Your session ended. Sign in again to continue.');
+  const upsertTask = (savedTask) => {
+    setTasks((currentTasks) => {
+      const taskExists = currentTasks.some((taskItem) => (
+        taskItem.id === savedTask.id
+      ));
+      if (!taskExists) {
+        return [...currentTasks, savedTask];
       }
-
-      if (!response.ok) {
-        throw new Error('Task could not be saved.');
-      }
-
-      const savedTask = await response.json();
-      if (versionRef.current === requestedVersion) {
-        setTasks((currentTasks) => [...currentTasks, savedTask]);
-        setNewTitle('');
-      }
-    } catch (caughtError) {
-      if (versionRef.current === requestedVersion) {
-        setError(caughtError.message);
-        if (caughtError.message.startsWith('Your session ended')) {
-          onSessionLost(caughtError.message);
+      return currentTasks.map((taskItem) => {
+        if (taskItem.id !== savedTask.id) {
+          return taskItem;
         }
-      }
-    } finally {
-      if (versionRef.current === requestedVersion) {
-        setIsAddingTask(false);
-      }
-    }
+        return savedTask;
+      });
+    });
+    setError('');
   };
 
   const handleTaskStatusChange = async (taskId, completed) => {
@@ -224,25 +154,11 @@ function SignedInShell({
     setPendingTaskIds((currentIds) => [...currentIds, taskId]);
 
     try {
-      const response = await fetch(`/api/v1/tasks/${taskId}`, {
-        method: 'PATCH',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': session.csrfToken,
-        },
-        body: JSON.stringify({ completed }),
+      const savedTask = await updateTaskCompletion({
+        csrfToken: session.csrfToken,
+        taskId,
+        completed,
       });
-
-      if (response.status === 401) {
-        throw new Error('Your session ended. Sign in again to continue.');
-      }
-
-      if (!response.ok) {
-        throw new Error('Task status could not be saved.');
-      }
-
-      const savedTask = await response.json();
       if (versionRef.current === requestedVersion) {
         setTasks((currentTasks) => currentTasks.map((taskItem) => {
           if (taskItem.id !== savedTask.id) {
@@ -255,7 +171,7 @@ function SignedInShell({
     } catch (caughtError) {
       if (versionRef.current === requestedVersion) {
         setError(caughtError.message);
-        if (caughtError.message.startsWith('Your session ended')) {
+        if (isSessionLostError(caughtError)) {
           onSessionLost(caughtError.message);
         }
       }
@@ -271,10 +187,8 @@ function SignedInShell({
   const handleSignOut = () => {
     setError('');
     setTasks([]);
-    setNewTitle('');
     setPendingTaskIds([]);
     setTaskStatus('loading');
-    setIsAddingTask(false);
     setIsSigningOut(true);
     logoutFormRef.current?.requestSubmit();
   };
@@ -316,23 +230,12 @@ function SignedInShell({
                 </h1>
               </div>
             </div>
-            <form className="task-form" onSubmit={handleAddTask}>
-              <label htmlFor="new-task-title">Task title</label>
-              <div className="task-entry">
-                <input
-                  id="new-task-title"
-                  name="title"
-                  type="text"
-                  autoComplete="off"
-                  value={newTitle}
-                  onChange={(event) => setNewTitle(event.target.value)}
-                  required
-                />
-                <button type="submit" disabled={isAddingTask}>
-                  {isAddingTask ? 'Adding' : 'Add task'}
-                </button>
-              </div>
-            </form>
+            <AddTaskForm
+              csrfToken={session.csrfToken}
+              onSessionLost={onSessionLost}
+              onTaskConfirmed={upsertTask}
+              onTasksReconciled={setTasks}
+            />
             {taskStatus === 'loading' && <p role="status">Loading tasks...</p>}
             {taskStatus === 'ready' && tasks.length === 0 && (
               <p>No tasks yet.</p>
